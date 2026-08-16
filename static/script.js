@@ -139,7 +139,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             clearInterval(statusInterval);
 
-            if (!data.media || data.media.length === 0) {
+            if (!data || !data.media || data.media.length === 0) {
                 showError('미디어를 찾을 수 없습니다', '해당 포스트에 다운로드 가능한 이미지나 영상이 존재하지 않거나 비공개 포스트일 수 있습니다.');
                 return;
             }

@@ -217,8 +217,8 @@ async def scrape_threads_post(url_or_code: str) -> Dict[str, Any]:
 
     try:
         logger.info(f"Navigating to {target_url}...")
-        await page.goto(target_url, wait_until="domcontentloaded", timeout=15000)
-        await page.wait_for_timeout(3000)
+        await page.goto(target_url, wait_until="domcontentloaded", timeout=8000)
+        await page.wait_for_timeout(1200)
 
         # Capture the final URL after any redirects
         final_url = page.url
@@ -229,8 +229,8 @@ async def scrape_threads_post(url_or_code: str) -> Dict[str, Any]:
         if canonical_match and target_url != canonical_match.group(1):
             canonical_url = canonical_match.group(1)
             logger.info(f"Re-navigating to canonical URL: {canonical_url}")
-            await page.goto(canonical_url, wait_until="domcontentloaded", timeout=15000)
-            await page.wait_for_timeout(3000)
+            await page.goto(canonical_url, wait_until="domcontentloaded", timeout=8000)
+            await page.wait_for_timeout(1200)
             final_url = page.url
             target_url = canonical_url
 
