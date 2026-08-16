@@ -121,25 +121,35 @@ module.exports = async (req, res) => {
   }
 
   try {
-    const response = await fetch(targetUrl, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
-        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
-        'Accept-Language': 'ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7',
-        'Sec-Fetch-Dest': 'document',
-        'Sec-Fetch-Mode': 'navigate',
-        'Sec-Fetch-Site': 'none',
-        'Sec-Fetch-User': '?1',
-        'Upgrade-Insecure-Requests': '1',
-      },
-    });
+    const fetchHeaders = {
+      'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4.1 Mobile/15E148 Safari/604.1',
+      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+      'Accept-Language': 'ko-KR,ko;q=0.9',
+      'Sec-Fetch-Dest': 'document',
+      'Sec-Fetch-Mode': 'navigate',
+      'Sec-Fetch-Site': 'none',
+    };
 
-    const finalUrl = (response.url || targetUrl).split('?')[0];
-    const codeMatch = finalUrl.match(/@[A-Za-z0-9_.-]+\/post\/([A-Za-z0-9_-]+)/);
+    let response = await fetch(targetUrl, { headers: fetchHeaders });
+    let finalUrl = (response.url || targetUrl).split('?')[0];
+    let html = await response.text();
+
+    let codeMatch = finalUrl.match(/@[A-Za-z0-9_.-]+\/post\/([A-Za-z0-9_-]+)/);
     if (codeMatch) postCode = codeMatch[1];
 
-    const html = await response.text();
-    const jsonResult = extractFromPageJson(html, postCode);
+    let jsonResult = extractFromPageJson(html, postCode);
+
+    // If mobile UA failed, retry with desktop Chrome UA
+    if (!jsonResult || !jsonResult.rawMedia || !jsonResult.rawMedia.length) {
+      const desktopHeaders = {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
+        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
+        'Accept-Language': 'ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7',
+      };
+      response = await fetch(targetUrl, { headers: desktopHeaders });
+      html = await response.text();
+      jsonResult = extractFromPageJson(html, postCode);
+    }
 
     if (jsonResult && jsonResult.rawMedia && jsonResult.rawMedia.length) {
       const mediaList = [];
