@@ -111,26 +111,36 @@ document.addEventListener('DOMContentLoaded', () => {
         }, 3000);
 
         try {
-            const response = await fetch('/api/extract', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ url: url })
-            });
+            // First attempt: Client-side extraction via browser CORS gateway (bypasses Meta datacenter IP block)
+            let data = null;
+            try {
+                data = await extractClientSide(url);
+            } catch (clientErr) {
+                console.warn('Client-side extraction failed, falling back to server API:', clientErr);
+            }
+
+            // Second attempt: Server API fallback
+            if (!data || !data.media || !data.media.length) {
+                const response = await fetch('/api/extract', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ url: url })
+                });
+
+                const contentType = response.headers.get('content-type') || '';
+                if (contentType.includes('application/json')) {
+                    data = await response.json();
+                } else {
+                    const text = await response.text();
+                    throw new Error(`서버 오류가 발생했습니다 (${response.status}). ${text.slice(0, 100)}`);
+                }
+
+                if (!response.ok || data.status === 'error') {
+                    throw new Error(data.detail || data.message || '미디어 추출 실패');
+                }
+            }
 
             clearInterval(statusInterval);
-            
-            let data;
-            const contentType = response.headers.get('content-type') || '';
-            if (contentType.includes('application/json')) {
-                data = await response.json();
-            } else {
-                const text = await response.text();
-                throw new Error(`서버 오류가 발생했습니다 (${response.status}). ${text.slice(0, 100)}`);
-            }
-
-            if (!response.ok || data.status === 'error') {
-                throw new Error(data.detail || data.message || '미디어 추출 실패');
-            }
 
             if (!data.media || data.media.length === 0) {
                 showError('미디어를 찾을 수 없습니다', '해당 포스트에 다운로드 가능한 이미지나 영상이 존재하지 않거나 비공개 포스트일 수 있습니다.');
@@ -151,6 +161,134 @@ document.addEventListener('DOMContentLoaded', () => {
             submitBtn.querySelector('span').textContent = '미디어 추출하기';
         }
     });
+
+    // --- Client-Side Extraction Helper (bypasses Datacenter IP blocking) ---
+    async function extractClientSide(inputUrl) {
+        const cleanUrl = inputUrl.split('?')[0].trim();
+        let targetUrl = cleanUrl;
+        let postCode = '';
+        const match = cleanUrl.match(/(?:\/post\/|\/t\/)([A-Za-z0-9_-]{8,25})/);
+        if (match) postCode = match[1];
+
+        if (!cleanUrl.includes('@') || !cleanUrl.includes('/post/')) {
+            targetUrl = `https://www.threads.net/t/${postCode}`;
+        }
+
+        // Fetch via allorigins CORS proxy
+        const proxyUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(targetUrl)}`;
+        const res = await fetch(proxyUrl);
+        if (!res.ok) return null;
+        const jsonRes = await res.json();
+        const html = jsonRes.contents || '';
+
+        if (!html) return null;
+
+        // Parse embedded JSON scripts
+        const scripts = html.match(/<script[^>]*>([\s\S]*?)<\/script>/gi) || [];
+        const allowedQueries = ['BarcelonaPostPageDirectQuery', 'BarcelonaPermalinkMobilePostColumn'];
+        const candidates = scripts.filter(s => allowedQueries.some(q => s.includes(q)));
+
+        for (const scriptContent of candidates) {
+            const jsonStartMatch = scriptContent.match(/\{"require":\[\["ScheduledServerJS"/);
+            if (!jsonStartMatch) continue;
+
+            const rawJsonStr = scriptContent.substring(jsonStartMatch.index);
+            let data;
+            try { data = JSON.parse(rawJsonStr); } catch (e) { continue; }
+
+            try {
+                const innerRequire = data.require[0][3][0].__bbox.require;
+                for (const item of innerRequire) {
+                    const bbox = item[3][1].__bbox;
+                    const resData = (bbox.result && bbox.result.data) || {};
+                    let threadItems = [];
+                    const edges = (resData.data && resData.data.edges) || [];
+                    if (edges.length && edges[0].node && edges[0].node.thread_items) {
+                        threadItems = edges[0].node.thread_items;
+                    } else if (resData.media) {
+                        threadItems = [{ post: resData.media }];
+                    }
+
+                    if (!threadItems.length) continue;
+
+                    let targetPost = threadItems[0].post || {};
+                    for (const ti of threadItems) {
+                        if (ti.post && ti.post.code === postCode) {
+                            targetPost = ti.post;
+                            break;
+                        }
+                    }
+
+                    const rawMedia = [];
+                    const carousel = targetPost.carousel_media || [];
+                    const items = carousel.length ? carousel : [targetPost];
+
+                    for (const mediaItem of items) {
+                        const videoVersions = mediaItem.video_versions || [];
+                        if (videoVersions.length) {
+                            const bestVideo = videoVersions.sort((a, b) => (b.width * b.height) - (a.width * a.height))[0];
+                            const thumbCandidates = (mediaItem.image_versions2 && mediaItem.image_versions2.candidates) || [];
+                            const bestThumb = thumbCandidates.sort((a, b) => b.width - a.width)[0] || {};
+                            rawMedia.push({ type: 'video', url: bestVideo.url, thumbnail: bestThumb.url || '' });
+                            continue;
+                        }
+                        const candidates = (mediaItem.image_versions2 && mediaItem.image_versions2.candidates) || [];
+                        if (candidates.length) {
+                            const bestImg = candidates.sort((a, b) => (b.width * b.height) - (a.width * a.height))[0];
+                            rawMedia.push({ type: 'image', url: bestImg.url, width: bestImg.width || 0, height: bestImg.height || 0 });
+                        }
+                    }
+
+                    if (!rawMedia.length) continue;
+
+                    const mediaList = [];
+                    for (const m of rawMedia) {
+                        if (m.type === 'video') {
+                            const vn = mediaList.filter(x => x.type === 'video').length + 1;
+                            mediaList.push({ id: `video_${vn}`, type: 'video', url: m.url, thumbnail: m.thumbnail, label: `동영상 #${vn}` });
+                        } else {
+                            const imgN = mediaList.filter(x => x.type === 'image').length + 1;
+                            mediaList.push({ id: `image_${imgN}`, type: 'image', url: m.url, width: m.width, height: m.height, label: `이미지 #${imgN} (${m.width}x${m.height})` });
+                        }
+                    }
+
+                    const user = targetPost.user || {};
+                    const username = user.username ? `@${user.username.replace(/^@/, '')}` : 'Threads User';
+                    const name = user.full_name || username;
+                    const avatar = user.profile_pic_url || '';
+                    const captionObj = targetPost.caption || {};
+                    const caption = typeof captionObj === 'object' ? (captionObj.text || '') : '';
+
+                    return {
+                        status: 'success',
+                        post_code: postCode,
+                        post_url: targetUrl,
+                        author: { username, name, avatar },
+                        caption,
+                        media_count: mediaList.length,
+                        media: mediaList,
+                    };
+                }
+            } catch (e) { continue; }
+        }
+
+        // Fallback: og:image
+        const ogMatch = html.match(/<meta[^>]*property=["']og:image["'][^>]*content=["']([^"']+)["']/i);
+        if (ogMatch && ogMatch[1]) {
+            const cleanImg = ogMatch[1].replace(/&amp;/g, '&');
+            return {
+                status: 'success',
+                post_code: postCode,
+                post_url: targetUrl,
+                author: { username: 'Threads User', name: 'Threads User', avatar: cleanImg },
+                caption: '',
+                media_count: 1,
+                media: [{ id: 'image_1', type: 'image', url: cleanImg, label: '대표 이미지 #1' }],
+            };
+        }
+
+        return null;
+    }
 
     // --- Render Results ---
     function renderResults(data) {
