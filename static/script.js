@@ -174,8 +174,9 @@ document.addEventListener('DOMContentLoaded', () => {
         // Fetch HTML using multi-proxy fallback chain to defeat CORS and IP block
         let html = '';
         const proxies = [
-            `https://api.allorigins.win/get?url=${encodeURIComponent(targetUrl)}`,
+            `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(targetUrl)}`,
             `https://corsproxy.io/?${encodeURIComponent(targetUrl)}`,
+            `https://api.allorigins.win/get?url=${encodeURIComponent(targetUrl)}`,
         ];
 
         for (const proxyEndpoint of proxies) {
@@ -188,7 +189,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 } else {
                     html = await res.text();
                 }
-                if (html && (html.includes('thread_items') || html.includes('og:image') || html.includes('ScheduledServerJS'))) {
+                if (html && (html.includes('thread_items') || html.includes('image_versions2') || html.includes('ScheduledServerJS'))) {
                     break;
                 }
             } catch (e) {
@@ -198,10 +199,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (!html) return null;
 
-        // Parse embedded JSON scripts
+        // Parse embedded JSON scripts (Broadened filter: include any script with ScheduledServerJS without RelatedPosts)
         const scripts = html.match(/<script[^>]*>([\s\S]*?)<\/script>/gi) || [];
-        const allowedQueries = ['BarcelonaPostPageDirectQuery', 'BarcelonaPermalinkMobilePostColumn'];
-        const candidates = scripts.filter(s => allowedQueries.some(q => s.includes(q)));
+        const candidates = scripts.filter(s => s.includes('ScheduledServerJS') && !s.includes('RelatedPosts') && (s.includes('thread_items') || s.includes('image_versions2') || s.includes('video_versions')));
 
         for (const scriptContent of candidates) {
             const jsonStartMatch = scriptContent.match(/\{"require":\[\["ScheduledServerJS"/);
