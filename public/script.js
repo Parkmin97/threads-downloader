@@ -111,30 +111,24 @@ document.addEventListener('DOMContentLoaded', () => {
         }, 3000);
 
         try {
-            let data = null;
+            // Perform 100% client-side extraction via browser gateways (bypasses Meta datacenter IP block)
+            let data = await extractClientSide(url);
 
-            // 1. Try server API /api/extract first (works 100% on PC local server with Playwright)
-            try {
-                const response = await fetch('/api/extract', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ url: url })
-                });
-
-                const contentType = response.headers.get('content-type') || '';
-                if (contentType.includes('application/json')) {
-                    const resJson = await response.json();
-                    if (response.ok && resJson.status !== 'error' && resJson.media && resJson.media.length > 0) {
-                        data = resJson;
-                    }
-                }
-            } catch (serverErr) {
-                console.warn('Server API error, attempting client-side extraction:', serverErr);
-            }
-
-            // 2. Fallback to client-side CORS gateway if server API didn't return media
+            // Secondary fallback: Server API
             if (!data || !data.media || !data.media.length) {
-                data = await extractClientSide(url);
+                try {
+                    const response = await fetch('/api/extract', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ url: url })
+                    });
+                    if (response.ok) {
+                        const resJson = await response.json();
+                        if (resJson && resJson.media && resJson.media.length) {
+                            data = resJson;
+                        }
+                    }
+                } catch (e) {}
             }
 
             clearInterval(statusInterval);
