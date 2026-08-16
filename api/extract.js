@@ -1,5 +1,3 @@
-﻿const chromium = require('@sparticuz/chromium');
-const puppeteer = require('puppeteer-core');
 
 function extractPostCode(urlOrCode) {
   const str = urlOrCode.trim();
@@ -122,26 +120,25 @@ module.exports = async (req, res) => {
     targetUrl = `https://www.threads.net/t/${postCode}`;
   }
 
-  let browser = null;
   try {
-    const executablePath = await chromium.executablePath();
-    browser = await puppeteer.launch({
-      args: chromium.args,
-      defaultViewport: chromium.defaultViewport,
-      executablePath,
-      headless: chromium.headless,
+    const response = await fetch(targetUrl, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
+        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8',
+        'Accept-Language': 'ko-KR,ko;q=0.9,en-US;q=0.8,en;q=0.7',
+        'Sec-Fetch-Dest': 'document',
+        'Sec-Fetch-Mode': 'navigate',
+        'Sec-Fetch-Site': 'none',
+        'Sec-Fetch-User': '?1',
+        'Upgrade-Insecure-Requests': '1',
+      },
     });
 
-    const page = await browser.newPage();
-    await page.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36');
-    await page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 15000 });
-    await new Promise(r => setTimeout(r, 3000));
-
-    const finalUrl = page.url();
+    const finalUrl = response.url || targetUrl;
     const codeMatch = finalUrl.match(/@[A-Za-z0-9_.-]+\/post\/([A-Za-z0-9_-]+)/);
     if (codeMatch) postCode = codeMatch[1];
 
-    const html = await page.content();
+    const html = await response.text();
     const jsonResult = extractFromPageJson(html, postCode);
 
     if (jsonResult && jsonResult.rawMedia && jsonResult.rawMedia.length) {
@@ -187,7 +184,5 @@ module.exports = async (req, res) => {
     return res.status(500).json({ detail: '포스트 미디어를 추출하지 못했습니다.' });
   } catch (err) {
     return res.status(500).json({ detail: `추출 실패: ${err.message}` });
-  } finally {
-    if (browser) await browser.close();
   }
 };

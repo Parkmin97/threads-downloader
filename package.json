@@ -3,9 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "dependencies": {
-    "@sparticuz/chromium": "^123.0.1",
-    "puppeteer-core": "^22.6.0",
-    "node-fetch": "^3.3.2",
+    "node-fetch": "^2.7.0",
     "archiver": "^7.0.1"
   }
 }
