@@ -111,11 +111,11 @@ document.addEventListener('DOMContentLoaded', () => {
         }, 3000);
 
         try {
-            // Perform 100% client-side extraction via browser gateways (bypasses Meta datacenter IP block)
-            let data = await extractClientSide(url);
+            let data = null;
+            const isLocalhost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
 
-            // Secondary fallback: Server API
-            if (!data || !data.media || !data.media.length) {
+            if (isLocalhost) {
+                // Local PC environment: Always use Python Playwright backend server
                 try {
                     const response = await fetch('/api/extract', {
                         method: 'POST',
@@ -128,7 +128,14 @@ document.addEventListener('DOMContentLoaded', () => {
                             data = resJson;
                         }
                     }
-                } catch (e) {}
+                } catch (e) {
+                    console.warn('Local server error:', e);
+                }
+            }
+
+            // Fallback / Remote Vercel mode: Use client-side extraction via browser gateways
+            if (!data || !data.media || !data.media.length) {
+                data = await extractClientSide(url);
             }
 
             clearInterval(statusInterval);
