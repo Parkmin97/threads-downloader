@@ -121,19 +121,37 @@ module.exports = async (req, res) => {
   }
 
   try {
-    const fetchHeaders = {
-      'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4.1 Mobile/15E148 Safari/604.1',
-      'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-      'Accept-Language': 'ko-KR,ko;q=0.9',
-      'Sec-Fetch-Dest': 'document',
-      'Sec-Fetch-Mode': 'navigate',
-      'Sec-Fetch-Site': 'none',
-    };
+    let html = '';
+    const gateways = [
+      `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(targetUrl)}`,
+      `https://corsproxy.io/?${encodeURIComponent(targetUrl)}`,
+      `https://api.allorigins.win/get?url=${encodeURIComponent(targetUrl)}`,
+    ];
 
-    let response = await fetch(targetUrl, { headers: fetchHeaders });
-    let finalUrl = (response.url || targetUrl).split('?')[0];
-    let html = await response.text();
+    for (const gw of gateways) {
+      try {
+        const resp = await fetch(gw, {
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4.1 Mobile/15E148 Safari/604.1',
+          },
+        });
+        if (!resp.ok) continue;
+        if (gw.includes('allorigins')) {
+          const jsonRes = await resp.json();
+          html = jsonRes.contents || '';
+        } else {
+          html = await resp.text();
+        }
 
+        if (html && (html.includes('thread_items') || html.includes('ScheduledServerJS') || html.includes('image_versions2'))) {
+          break;
+        }
+      } catch (gwErr) {
+        console.warn(`Gateway ${gw} failed:`, gwErr);
+      }
+    }
+
+    let finalUrl = targetUrl.split('?')[0];
     let codeMatch = finalUrl.match(/@[A-Za-z0-9_.-]+\/post\/([A-Za-z0-9_-]+)/);
     if (codeMatch) postCode = codeMatch[1];
 
