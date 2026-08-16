@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Threads Saver - 스레드 이미지 & 영상 고화질 다운로더</title>
+    <meta name="description" content="스레드(Threads) 포스트 링크를 입력하여 이미지 및 영상을 고화질로 간편하게 다운로드하세요.">
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Outfit:wght@500;700;800&display=swap" rel="stylesheet">
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="background-glob bg-glob-1"></div>
+    <div class="background-glob bg-glob-2"></div>
+
+    <div class="app-container">
+        <!-- Header -->
+        <header class="main-header">
+            <div class="logo">
+                <div class="logo-icon">
+                    <i class="fa-solid fa-at"></i>
+                    <i class="fa-solid fa-arrow-down-long download-badge"></i>
+                </div>
+                <div class="logo-text">
+                    <span class="brand-name">Threads<span class="accent-text">Saver</span></span>
+                    <span class="brand-sub">스레드 고화질 미디어 저장기</span>
+                </div>
+            </div>
+            <div class="header-badges">
+                <span class="badge badge-glow"><i class="fa-solid fa-bolt"></i> 빠른 추출</span>
+                <span class="badge badge-outline"><i class="fa-solid fa-shield-halved"></i> 100% 무료</span>
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <!-- Hero / Input Section -->
+            <section class="hero-section">
+                <h1 class="hero-title">스레드 포스트의 <span class="gradient-text">이미지 & 영상</span>을 원클릭으로 다운로드</h1>
+                <p class="hero-desc">Threads 포스트 URL을 입력하면 원본 해상도 미디어를 자동으로 감지하여 저장해 드립니다.</p>
+
+                <!-- Form Input Container -->
+                <div class="input-card glass-panel">
+                    <form id="extract-form" class="url-form">
+                        <div class="input-wrapper">
+                            <i class="fa-solid fa-link input-icon"></i>
+                            <input 
+                                type="url" 
+                                id="url-input" 
+                                class="url-input" 
+                                placeholder="스레드 포스트 링크를 붙여넣으세요 (예: https://www.threads.net/@user/post/...)" 
+                                required
+                                autocomplete="off"
+                            >
+                            <button type="button" id="paste-btn" class="btn-icon-action" title="클립보드 붙여넣기">
+                                <i class="fa-regular fa-clipboard"></i>
+                            </button>
+                            <button type="button" id="clear-btn" class="btn-icon-action hidden" title="지우기">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                        </div>
+                        <button type="submit" id="submit-btn" class="btn-primary">
+                            <i class="fa-solid fa-cloud-arrow-down"></i>
+                            <span>미디어 추출하기</span>
+                        </button>
+                    </form>
+
+                    <!-- Sample Links -->
+                    <div class="sample-links">
+                        <span class="sample-label"><i class="fa-solid fa-vial"></i> 샘플 링크로 테스트:</span>
+                        <button type="button" class="btn-sample" data-url="https://www.threads.net/@zuck/post/DAbJmsjS66N">
+                            <i class="fa-brands fa-threads"></i> @zuck 포스트
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Loading State Screen -->
+            <section id="loading-state" class="loading-container glass-panel hidden">
+                <div class="spinner-ring">
+                    <div class="spinner-core"></div>
+                </div>
+                <h3 class="loading-title">스레드 미디어 분석 중...</h3>
+                <p class="loading-sub" id="loading-status-text">Playwright 렌더러가 고화질 미디어를 탐색하고 있습니다.</p>
+                <div class="skeleton-grid">
+                    <div class="skeleton-card"></div>
+                    <div class="skeleton-card"></div>
+                </div>
+            </section>
+
+            <!-- Error Notification Banner -->
+            <div id="error-banner" class="error-banner glass-panel hidden">
+                <i class="fa-solid fa-circle-exclamation error-icon"></i>
+                <div class="error-text">
+                    <strong id="error-title">오류가 발생했습니다</strong>
+                    <span id="error-msg">URL을 다시 확인하거나 잠시 후 시도해 주세요.</span>
+                </div>
+                <button type="button" id="close-error-btn" class="btn-close-error"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <!-- Result Section -->
+            <section id="result-section" class="result-section hidden">
+                <!-- Author Header Card -->
+                <div class="author-card glass-panel">
+                    <div class="author-avatar-wrapper">
+                        <img id="author-avatar" src="" alt="Author Avatar" class="author-avatar" onerror="this.src='https://static.cdninstagram.com/rsrc.php/y4/r/pctUncuduBn.svg'">
+                    </div>
+                    <div class="author-info">
+                        <div class="author-name-row">
+                            <h2 id="author-username" class="author-username">@username</h2>
+                            <a id="post-link" href="#" target="_blank" rel="noopener" class="btn-link-external">
+                                <span>스레드에서 보기</span>
+                                <i class="fa-solid fa-up-right-from-square"></i>
+                            </a>
+                        </div>
+                        <p id="post-caption" class="post-caption">포스트 본문 내용이 이곳에 표시됩니다.</p>
+                    </div>
+                </div>
+
+                <!-- Action Toolbar -->
+                <div class="toolbar-card glass-panel">
+                    <div class="toolbar-left">
+                        <label class="checkbox-label">
+                            <input type="checkbox" id="select-all-checkbox" checked>
+                            <span class="custom-checkbox"></span>
+                            <span class="select-all-text">전체 선택</span>
+                        </label>
+                        <span id="media-count-badge" class="count-chip"><i class="fa-solid fa-images"></i> 총 0개</span>
+                    </div>
+                    <div class="toolbar-right">
+                        <button type="button" id="download-selected-zip-btn" class="btn-secondary">
+                            <i class="fa-solid fa-file-zipper"></i>
+                            <span>전체 ZIP 저장</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Media Gallery Grid -->
+                <div id="media-grid" class="media-grid">
+                    <!-- Dynamic Media Cards Rendered via JS -->
+                </div>
+            </section>
+        </main>
+
+        <!-- Footer -->
+        <footer class="main-footer">
+            <p>© 2026 ThreadsSaver. Meta Threads™ 고화질 이미지 & 동영상 저장 서비스.</p>
+        </footer>
+    </div>
+
+    <!-- Media Preview Lightbox Modal -->
+    <div id="preview-modal" class="modal-backdrop hidden">
+        <div class="modal-content glass-panel">
+            <button type="button" id="close-modal-btn" class="btn-modal-close"><i class="fa-solid fa-xmark"></i></button>
+            <div id="modal-body" class="modal-body">
+                <!-- Video or Image Preview -->
+            </div>
+            <div class="modal-footer">
+                <span id="modal-title" class="modal-title-text">미디어 상세보기</span>
+                <a id="modal-download-btn" href="#" class="btn-primary btn-sm">
+                    <i class="fa-solid fa-download"></i> 다운로드
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification Container -->
+    <div id="toast-container" class="toast-container"></div>
+
+    <!-- Custom Script -->
+    <script src="/static/script.js"></script>
+</body>
+</html>
