@@ -174,12 +174,30 @@ document.addEventListener('DOMContentLoaded', () => {
             targetUrl = `https://www.threads.net/t/${postCode}`;
         }
 
-        // Fetch via allorigins CORS proxy
-        const proxyUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(targetUrl)}`;
-        const res = await fetch(proxyUrl);
-        if (!res.ok) return null;
-        const jsonRes = await res.json();
-        const html = jsonRes.contents || '';
+        // Fetch HTML using multi-proxy fallback chain to defeat CORS and IP block
+        let html = '';
+        const proxies = [
+            `https://api.allorigins.win/get?url=${encodeURIComponent(targetUrl)}`,
+            `https://corsproxy.io/?${encodeURIComponent(targetUrl)}`,
+        ];
+
+        for (const proxyEndpoint of proxies) {
+            try {
+                const res = await fetch(proxyEndpoint);
+                if (!res.ok) continue;
+                if (proxyEndpoint.includes('allorigins')) {
+                    const jsonRes = await res.json();
+                    html = jsonRes.contents || '';
+                } else {
+                    html = await res.text();
+                }
+                if (html && (html.includes('thread_items') || html.includes('og:image') || html.includes('ScheduledServerJS'))) {
+                    break;
+                }
+            } catch (e) {
+                console.warn(`Proxy ${proxyEndpoint} failed:`, e);
+            }
+        }
 
         if (!html) return null;
 
