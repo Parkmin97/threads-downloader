@@ -111,16 +111,10 @@ document.addEventListener('DOMContentLoaded', () => {
         }, 3000);
 
         try {
-            // First attempt: Client-side extraction via browser CORS gateway (bypasses Meta datacenter IP block)
             let data = null;
-            try {
-                data = await extractClientSide(url);
-            } catch (clientErr) {
-                console.warn('Client-side extraction failed, falling back to server API:', clientErr);
-            }
 
-            // Second attempt: Server API fallback
-            if (!data || !data.media || !data.media.length) {
+            // 1. Try server API /api/extract first (works 100% on PC local server with Playwright)
+            try {
                 const response = await fetch('/api/extract', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -129,15 +123,18 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 const contentType = response.headers.get('content-type') || '';
                 if (contentType.includes('application/json')) {
-                    data = await response.json();
-                } else {
-                    const text = await response.text();
-                    throw new Error(`서버 오류가 발생했습니다 (${response.status}). ${text.slice(0, 100)}`);
+                    const resJson = await response.json();
+                    if (response.ok && resJson.status !== 'error' && resJson.media && resJson.media.length > 0) {
+                        data = resJson;
+                    }
                 }
+            } catch (serverErr) {
+                console.warn('Server API error, attempting client-side extraction:', serverErr);
+            }
 
-                if (!response.ok || data.status === 'error') {
-                    throw new Error(data.detail || data.message || '미디어 추출 실패');
-                }
+            // 2. Fallback to client-side CORS gateway if server API didn't return media
+            if (!data || !data.media || !data.media.length) {
+                data = await extractClientSide(url);
             }
 
             clearInterval(statusInterval);
