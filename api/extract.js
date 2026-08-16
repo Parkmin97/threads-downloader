@@ -1,0 +1,193 @@
+﻿const chromium = require('@sparticuz/chromium');
+const puppeteer = require('puppeteer-core');
+
+function extractPostCode(urlOrCode) {
+  const str = urlOrCode.trim();
+  const match = str.match(/(?:\/post\/|\/t\/)([A-Za-z0-9_-]{8,25})/);
+  if (match) return match[1];
+  const parts = str.split('?')[0].split('/').filter(Boolean);
+  return parts.length ? parts[parts.length - 1] : str;
+}
+
+function extractMediaFromPost(post) {
+  const results = [];
+  const carousel = post.carousel_media || [];
+  const items = carousel.length ? carousel : [post];
+
+  for (const item of items) {
+    const videoVersions = item.video_versions || [];
+    if (videoVersions.length) {
+      const bestVideo = videoVersions.sort((a, b) => (b.width * b.height) - (a.width * a.height))[0];
+      const thumbCandidates = (item.image_versions2 && item.image_versions2.candidates) || [];
+      const bestThumb = thumbCandidates.sort((a, b) => b.width - a.width)[0] || {};
+      results.push({
+        type: 'video',
+        url: bestVideo.url,
+        thumbnail: bestThumb.url || '',
+      });
+      continue;
+    }
+    const candidates = (item.image_versions2 && item.image_versions2.candidates) || [];
+    if (candidates.length) {
+      const bestImg = candidates.sort((a, b) => (b.width * b.height) - (a.width * a.height))[0];
+      results.push({
+        type: 'image',
+        url: bestImg.url,
+        width: bestImg.width || 0,
+        height: bestImg.height || 0,
+      });
+    }
+  }
+  return results;
+}
+
+function extractFromPageJson(html, postCode) {
+  const scripts = html.match(/<script[^>]*>([\s\S]*?)<\/script>/gi) || [];
+  const allowedQueries = ['BarcelonaPostPageDirectQuery', 'BarcelonaPermalinkMobilePostColumn'];
+  const candidates = scripts.filter(s => allowedQueries.some(q => s.includes(q)));
+
+  for (const scriptContent of candidates) {
+    const jsonStartMatch = scriptContent.match(/\{"require":\[\["ScheduledServerJS"/);
+    if (!jsonStartMatch) continue;
+
+    const rawJsonStr = scriptContent.substring(jsonStartMatch.index);
+    let data;
+    try {
+      data = JSON.parse(rawJsonStr);
+    } catch (e) {
+      continue;
+    }
+
+    try {
+      const innerRequire = data.require[0][3][0].__bbox.require;
+      for (const item of innerRequire) {
+        const bbox = item[3][1].__bbox;
+        const resData = (bbox.result && bbox.result.data) || {};
+        
+        let threadItems = [];
+        const edges = (resData.data && resData.data.edges) || [];
+        if (edges.length && edges[0].node && edges[0].node.thread_items) {
+          threadItems = edges[0].node.thread_items;
+        } else if (resData.media) {
+          threadItems = [{ post: resData.media }];
+        }
+
+        if (!threadItems.length) continue;
+
+        let targetPost = null;
+        for (const ti of threadItems) {
+          const post = ti.post || {};
+          if (post.code === postCode) {
+            targetPost = post;
+            break;
+          }
+        }
+        if (!targetPost) {
+          targetPost = threadItems[0].post || {};
+        }
+
+        const rawMedia = extractMediaFromPost(targetPost);
+        if (!rawMedia.length) continue;
+
+        const user = targetPost.user || {};
+        const username = user.username ? `@${user.username.replace(/^@/, '')}` : 'Threads User';
+        const name = user.full_name || username;
+        const avatar = user.profile_pic_url || '';
+        const captionObj = targetPost.caption || {};
+        const caption = typeof captionObj === 'object' ? (captionObj.text || '') : '';
+
+        return { username, name, avatar, caption, rawMedia };
+      }
+    } catch (e) {
+      continue;
+    }
+  }
+  return null;
+}
+
+module.exports = async (req, res) => {
+  if (req.method !== 'POST') {
+    return res.status(405).json({ detail: 'Method Not Allowed' });
+  }
+
+  const { url } = req.body || {};
+  if (!url || !url.trim()) {
+    return res.status(400).json({ detail: '유효한 Threads 포스트 URL을 입력해주세요.' });
+  }
+
+  let postCode = extractPostCode(url);
+  let targetUrl = url.trim();
+
+  if (!url.includes('@') || !url.includes('/post/')) {
+    targetUrl = `https://www.threads.net/t/${postCode}`;
+  }
+
+  let browser = null;
+  try {
+    const executablePath = await chromium.executablePath();
+    browser = await puppeteer.launch({
+      args: chromium.args,
+      defaultViewport: chromium.defaultViewport,
+      executablePath,
+      headless: chromium.headless,
+    });
+
+    const page = await browser.newPage();
+    await page.setUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36');
+    await page.goto(targetUrl, { waitUntil: 'domcontentloaded', timeout: 15000 });
+    await new Promise(r => setTimeout(r, 3000));
+
+    const finalUrl = page.url();
+    const codeMatch = finalUrl.match(/@[A-Za-z0-9_.-]+\/post\/([A-Za-z0-9_-]+)/);
+    if (codeMatch) postCode = codeMatch[1];
+
+    const html = await page.content();
+    const jsonResult = extractFromPageJson(html, postCode);
+
+    if (jsonResult && jsonResult.rawMedia && jsonResult.rawMedia.length) {
+      const mediaList = [];
+      for (const item of jsonResult.rawMedia) {
+        if (item.type === 'video') {
+          const vn = mediaList.filter(m => m.type === 'video').length + 1;
+          mediaList.push({
+            id: `video_${vn}`,
+            type: 'video',
+            url: item.url,
+            thumbnail: item.thumbnail || '',
+            label: `동영상 #${vn}`,
+          });
+        } else {
+          const imgN = mediaList.filter(m => m.type === 'image').length + 1;
+          mediaList.push({
+            id: `image_${imgN}`,
+            type: 'image',
+            url: item.url,
+            width: item.width || 0,
+            height: item.height || 0,
+            label: `이미지 #${imgN} (${item.width || 0}x${item.height || 0})`,
+          });
+        }
+      }
+
+      return res.status(200).json({
+        status: 'success',
+        post_code: postCode,
+        post_url: targetUrl,
+        author: {
+          username: jsonResult.username,
+          name: jsonResult.name,
+          avatar: jsonResult.avatar,
+        },
+        caption: jsonResult.caption,
+        media_count: mediaList.length,
+        media: mediaList,
+      });
+    }
+
+    return res.status(500).json({ detail: '포스트 미디어를 추출하지 못했습니다.' });
+  } catch (err) {
+    return res.status(500).json({ detail: `추출 실패: ${err.message}` });
+  } finally {
+    if (browser) await browser.close();
+  }
+};

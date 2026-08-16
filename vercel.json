@@ -1,0 +1,10 @@
+﻿{
+  "version": 2,
+  "rewrites": [
+    { "source": "/api/extract", "destination": "/api/extract.js" },
+    { "source": "/api/download", "destination": "/api/download.js" },
+    { "source": "/api/download-zip", "destination": "/api/download-zip.js" },
+    { "source": "/static/(.*)", "destination": "/static/$1" },
+    { "source": "/(.*)", "destination": "/static/index.html" }
+  ]
+}
