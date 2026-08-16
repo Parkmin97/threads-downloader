@@ -1,9 +1,9 @@
 
 function extractPostCode(urlOrCode) {
-  const str = urlOrCode.trim();
+  const str = urlOrCode.split('?')[0].trim();
   const match = str.match(/(?:\/post\/|\/t\/)([A-Za-z0-9_-]{8,25})/);
   if (match) return match[1];
-  const parts = str.split('?')[0].split('/').filter(Boolean);
+  const parts = str.split('/').filter(Boolean);
   return parts.length ? parts[parts.length - 1] : str;
 }
 
@@ -134,7 +134,7 @@ module.exports = async (req, res) => {
       },
     });
 
-    const finalUrl = response.url || targetUrl;
+    const finalUrl = (response.url || targetUrl).split('?')[0];
     const codeMatch = finalUrl.match(/@[A-Za-z0-9_.-]+\/post\/([A-Za-z0-9_-]+)/);
     if (codeMatch) postCode = codeMatch[1];
 
@@ -178,6 +178,25 @@ module.exports = async (req, res) => {
         caption: jsonResult.caption,
         media_count: mediaList.length,
         media: mediaList,
+      });
+    }
+
+    // Fallback: og meta tags
+    const ogImgMatch = html.match(/<meta[^>]*property=["']og:image["'][^>]*content=["']([^"']+)["']/i) || html.match(/<meta[^>]*content=["']([^"']+)["'][^>]*property=["']og:image["']/i);
+    const ogTitleMatch = html.match(/<meta[^>]*property=["']og:title["'][^>]*content=["']([^"']+)["']/i);
+    const ogDescMatch = html.match(/<meta[^>]*property=["']og:description["'][^>]*content=["']([^"']+)["']/i);
+
+    if (ogImgMatch && ogImgMatch[1]) {
+      const cleanImg = ogImgMatch[1].replace(/&amp;/g, '&');
+      const authorName = ogTitleMatch ? ogTitleMatch[1].split('(')[0].trim() : 'Threads User';
+      return res.status(200).json({
+        status: 'success',
+        post_code: postCode,
+        post_url: targetUrl,
+        author: { username: authorName, name: authorName, avatar: cleanImg },
+        caption: ogDescMatch ? ogDescMatch[1] : '',
+        media_count: 1,
+        media: [{ id: 'image_1', type: 'image', url: cleanImg, label: '대표 이미지 #1' }],
       });
     }
 
