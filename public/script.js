@@ -112,28 +112,25 @@ document.addEventListener('DOMContentLoaded', () => {
 
         try {
             let data = null;
-            const isLocalhost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
 
-            if (isLocalhost) {
-                // Local PC environment: Always use Python Playwright backend server
-                try {
-                    const response = await fetch('/api/extract', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ url: url })
-                    });
-                    if (response.ok) {
-                        const resJson = await response.json();
-                        if (resJson && resJson.media && resJson.media.length) {
-                            data = resJson;
-                        }
+            // Always attempt server API /api/extract first (uses Python Playwright on the host server)
+            try {
+                const response = await fetch('/api/extract', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ url: url })
+                });
+                if (response.ok) {
+                    const resJson = await response.json();
+                    if (resJson && resJson.media && resJson.media.length) {
+                        data = resJson;
                     }
-                } catch (e) {
-                    console.warn('Local server error:', e);
                 }
+            } catch (e) {
+                console.warn('Server API error:', e);
             }
 
-            // Fallback / Remote Vercel mode: Use client-side extraction via browser gateways
+            // Fallback: Use client-side extraction if server API didn't return media
             if (!data || !data.media || !data.media.length) {
                 data = await extractClientSide(url);
             }
