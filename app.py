@@ -149,6 +149,14 @@ async def download_zip(req: ZipRequest):
 # Serve static files
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
+@app.get("/style.css")
+async def get_style():
+    return FileResponse("static/style.css")
+
+@app.get("/script.js")
+async def get_script():
+    return FileResponse("static/script.js")
+
 @app.get("/")
 async def read_index():
     return FileResponse("static/index.html")
