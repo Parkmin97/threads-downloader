@@ -357,9 +357,9 @@ document.addEventListener('DOMContentLoaded', () => {
                     <span class="custom-checkbox"></span>
                 </label>
                 <div class="card-actions">
-                    <a href="${proxyDownloadUrl}" class="btn-card-download" title="단일 파일 저장">
+                    <button type="button" class="btn-card-download single-download-btn" data-url="${proxyDownloadUrl}" data-filename="${defaultFilename}" title="단일 파일 저장">
                         <i class="fa-solid fa-download"></i> 다운로드
-                    </a>
+                    </button>
                     <button type="button" class="btn-card-icon copy-url-btn" data-url="${item.url}" title="직접 주소 복사">
                         <i class="fa-regular fa-copy"></i>
                     </button>
@@ -371,6 +371,13 @@ document.addEventListener('DOMContentLoaded', () => {
         const mediaWrapper = card.querySelector('.card-media-wrapper');
         mediaWrapper.addEventListener('click', () => openPreviewModal(item, defaultFilename, proxyDownloadUrl));
 
+        // Single file background download
+        const singleDownloadBtn = card.querySelector('.single-download-btn');
+        singleDownloadBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            downloadSingleFile(proxyDownloadUrl, defaultFilename, singleDownloadBtn);
+        });
+
         // Copy direct link
         const copyBtn = card.querySelector('.copy-url-btn');
         copyBtn.addEventListener('click', (e) => {
@@ -380,6 +387,43 @@ document.addEventListener('DOMContentLoaded', () => {
         });
 
         return card;
+    }
+
+    // --- Single File Background Download Helper (Prevents mobile page navigation) ---
+    async function downloadSingleFile(downloadUrl, filename, buttonEl = null) {
+        let originalText = '';
+        if (buttonEl) {
+            originalText = buttonEl.innerHTML;
+            buttonEl.disabled = true;
+            buttonEl.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> 저장 중...';
+        }
+
+        showToast(`${filename} 파일 저장 중...`, 'info');
+
+        try {
+            const res = await fetch(downloadUrl);
+            if (!res.ok) throw new Error('파일 다운로드 실패');
+            const blob = await res.blob();
+            const blobUrl = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.style.display = 'none';
+            a.href = blobUrl;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => window.URL.revokeObjectURL(blobUrl), 1000);
+            showToast(`${filename} 저장 완료!`, 'success');
+        } catch (err) {
+            console.warn('Blob download failed, opening in new tab:', err);
+            // Fallback for edge cases: open in new tab so original tab page is preserved
+            window.open(downloadUrl, '_blank');
+        } finally {
+            if (buttonEl) {
+                buttonEl.disabled = false;
+                buttonEl.innerHTML = originalText;
+            }
+        }
     }
 
     // --- Select All & Batch ZIP Download ---
@@ -445,7 +489,16 @@ document.addEventListener('DOMContentLoaded', () => {
     function openPreviewModal(item, filename, proxyDownloadUrl) {
         modalBody.innerHTML = '';
         modalTitle.textContent = item.label || '미디어 상세보기';
-        modalDownloadBtn.href = proxyDownloadUrl;
+        
+        // Remove existing listeners and handle background download
+        const newModalBtn = modalDownloadBtn.cloneNode(true);
+        modalDownloadBtn.parentNode.replaceChild(newModalBtn, modalDownloadBtn);
+        modalDownloadBtn = newModalBtn;
+
+        modalDownloadBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            downloadSingleFile(proxyDownloadUrl, filename, modalDownloadBtn);
+        });
 
         if (item.type === 'video') {
             const video = document.createElement('video');
